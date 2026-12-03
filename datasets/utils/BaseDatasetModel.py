@@ -101,6 +101,13 @@ class BaseDatasetModel():
         return 10 * attempt
 
     @classmethod
+    def _is_retryable_download_status(cls, status_code):
+        """HTTP statuses where reissuing the same GET often succeeds (Socrata blips)."""
+        if status_code == 429:
+            return True
+        return 500 <= status_code < 600
+
+    @classmethod
     def download_file(self, endpoint, file_name=None, ps_requests=False):
         dataset = self.get_dataset()
 
@@ -108,11 +115,11 @@ class BaseDatasetModel():
             endpoint = 'http://' + endpoint
 
         # Large Socrata / PropertyShark downloads occasionally drop mid-stream
-        # (ChunkedEncodingError / IncompleteRead), hit rate limits (429), or stall.
-        # Retry the whole download with backoff, using a fresh temp file each
-        # attempt so partial data is never carried over.
+        # (ChunkedEncodingError / IncompleteRead), hit rate limits (429), return
+        # transient 5xx (500/502/503/504), or stall. Retry the whole download
+        # with backoff, using a fresh temp file each attempt so partial data is
+        # never carried over.
         MAX_ATTEMPTS = 6
-        RETRYABLE_STATUS_CODES = (429, 502, 503)
         TRANSIENT_ERRORS = (
             requests.exceptions.ChunkedEncodingError,
             requests.exceptions.ConnectionError,
@@ -151,7 +158,7 @@ class BaseDatasetModel():
                             endpoint = alt
                             continue
                     if (
-                        file_request.status_code in RETRYABLE_STATUS_CODES
+                        self._is_retryable_download_status(file_request.status_code)
                         and attempt < MAX_ATTEMPTS
                     ):
                         wait = self._download_retry_wait_seconds(file_request, attempt)

@@ -1,5 +1,10 @@
 # API CHANGELOG
 
+### 2026-12-03 (Socrata downloads — retry HTTP 500)
+
+**What changed**
+- `BaseDatasetModel.download_file` now retries on any NYC Open Data **5xx** (including **500** and **504**), not only 502/503/429. Same backoff as existing rate-limit / unavailable retries (up to 6 attempts).
+
 ### 2026-11-13 (Custom Search: stop 3 extra queries per result row)
 
 **What changed**
