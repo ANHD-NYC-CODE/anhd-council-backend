@@ -622,6 +622,31 @@ class PropertyFilterTests(BaseTest, TestCase):
         self.assertEqual(len(content), 1)
         self.assertEqual(content[0]['bbl'], '1')
 
+    def test_subsidy_enddate_between_same_record(self):
+        council = self.council_factory(id=1)
+        # LIHTC expiring in range
+        in_range = self.property_factory(bbl=10, council=council)
+        # LIHTC expiring after range
+        after_range = self.property_factory(bbl=11, council=council)
+        # Two programs: one old, one future — must not match 2020–2025 on split JOINs
+        split_programs = self.property_factory(bbl=12, council=council)
+
+        self.coredata_factory(property=in_range, enddate="2023-06-01", programname="lihtc")
+        self.coredata_factory(property=after_range, enddate="2030-01-01", programname="lihtc")
+        self.coredata_factory(property=split_programs, enddate="2015-01-01", programname="lihtc")
+        self.coredata_factory(property=split_programs, enddate="2030-01-01", programname="j-51")
+
+        query = (
+            '/properties/?housingtype=rr&coresubsidyrecord__enddate__gte=2020-01-01'
+            '&coresubsidyrecord__enddate__lte=2025-01-01'
+        )
+        response = self.client.get(query, format="json")
+        content = response.data
+
+        self.assertEqual(response.status_code, 200)
+        bbls = {row['bbl'] for row in content}
+        self.assertEqual(bbls, {'10'})
+
     def test_subsidy_field_multiple_programs(self):
         council = self.council_factory(id=1)
         # * has lihtc ending 2018

@@ -1,5 +1,10 @@
 # API CHANGELOG
 
+### 2026-12-11 (Custom Search — subsidized housing expiration “Between”)
+
+**What changed**
+- Subsidized Housing expiration date range (`coresubsidyrecord__enddate` gte + lte) now filters on a **single** CoreData subsidy row via `Exists`, not two JOINs that could match different programs on the same BBL.
+
 ### 2026-12-03 (Socrata downloads — retry HTTP 500)
 
 **What changed**

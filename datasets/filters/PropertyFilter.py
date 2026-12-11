@@ -60,8 +60,20 @@ def has_date_filter(query_params):
     return False
 
 
+def filter_coresubsidy_enddate_range(queryset, start=None, end=None):
+    """Require gte/lte bounds on the same CoreSubsidyRecord row (not two JOINs)."""
+    conditions = Q(bbl=OuterRef('bbl'))
+    if start is not None:
+        conditions &= Q(enddate__gte=start)
+    if end is not None:
+        conditions &= Q(enddate__lte=end)
+    subq = ds.CoreSubsidyRecord.objects.filter(conditions)
+    return queryset.filter(Exists(subq))
+
+
 class PropertyFilter(django_filters.rest_framework.FilterSet):
     def __init__(self, *args, **kwargs):
+        self._coresubsidy_enddate_bounds = {}
         return super(PropertyFilter, self).__init__(*args, **kwargs)
 
     @property
@@ -169,13 +181,13 @@ class PropertyFilter(django_filters.rest_framework.FilterSet):
         field_name='taxlien__year', lookup_expr='gte')
 
     coresubsidyrecord__enddate__lte = django_filters.DateFilter(
-        field_name='coresubsidyrecord__enddate', lookup_expr='lte')
+        method='filter_coresubsidy_enddate_lte')
     coresubsidyrecord__enddate__lt = django_filters.DateFilter(
         field_name='coresubsidyrecord__enddate', lookup_expr='lt')
     coresubsidyrecord__enddate = django_filters.DateFilter(
         field_name='coresubsidyrecord__enddate', lookup_expr='exact')
     coresubsidyrecord__enddate__gte = django_filters.DateFilter(
-        field_name='coresubsidyrecord__enddate', lookup_expr='gte')
+        method='filter_coresubsidy_enddate_gte')
     coresubsidyrecord__enddate__gt = django_filters.DateFilter(
         field_name='coresubsidyrecord__enddate', lookup_expr='gt')
     subsidyprograms__programname = CommaSeparatedConditionFilter(
@@ -209,6 +221,27 @@ class PropertyFilter(django_filters.rest_framework.FilterSet):
 
     def filter_housingtype(self, queryset, name, value):
         return housingtype_filter(self, queryset, name, value)
+
+    def _apply_coresubsidy_enddate_range_if_ready(self, queryset):
+        gte = self._coresubsidy_enddate_bounds.get('gte')
+        lte = self._coresubsidy_enddate_bounds.get('lte')
+        if gte is not None and lte is not None:
+            return filter_coresubsidy_enddate_range(queryset, start=gte, end=lte)
+        return queryset
+
+    def filter_coresubsidy_enddate_gte(self, queryset, name, value):
+        qp = self.request.query_params if self.request else {}
+        if 'coresubsidyrecord__enddate__lte' in qp:
+            self._coresubsidy_enddate_bounds['gte'] = value
+            return self._apply_coresubsidy_enddate_range_if_ready(queryset)
+        return queryset.filter(**{name: value}).distinct()
+
+    def filter_coresubsidy_enddate_lte(self, queryset, name, value):
+        qp = self.request.query_params if self.request else {}
+        if 'coresubsidyrecord__enddate__gte' in qp:
+            self._coresubsidy_enddate_bounds['lte'] = value
+            return self._apply_coresubsidy_enddate_range_if_ready(queryset)
+        return queryset.filter(**{name: value}).distinct()
 
     def filter_bbls(self, queryset, name, value):
         bbls = value['exact'].split(',')

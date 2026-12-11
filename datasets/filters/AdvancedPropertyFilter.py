@@ -7,7 +7,12 @@ from datasets.utils import advanced_filter as af
 from datasets.filter_helpers import PercentWithDateField, AdvancedQueryFilter, CommaSeparatedConditionField
 from django.db.models import Q
 
-from datasets.filters.PropertyFilter import housingtype_filter, rsunits_filter, programnames_filter
+from datasets.filters.PropertyFilter import (
+    housingtype_filter,
+    rsunits_filter,
+    programnames_filter,
+    filter_coresubsidy_enddate_range,
+)
 import logging
 
 logger = logging.getLogger('app')
@@ -115,6 +120,16 @@ class AdvancedPropertyFilter(django_filters.rest_framework.FilterSet):
                     None, None, params['subsidyprograms__programname'][0], None)
             bbl_queryset = bbl_queryset.filter(bbl__in=programnames_filter(
                 self, bbl_queryset, 'propertyannotation__subsidyprograms', CommaSeparatedConditionField.compress(self, programname_params)))
+        gte_key = 'coresubsidyrecord__enddate__gte'
+        lte_key = 'coresubsidyrecord__enddate__lte'
+        if gte_key in params and lte_key in params:
+            bbl_queryset = filter_coresubsidy_enddate_range(
+                bbl_queryset,
+                start=params[gte_key][0],
+                end=params[lte_key][0],
+            )
+            del params[gte_key]
+            del params[lte_key]
         # add all the other params
         for key, value in params.items():
             try:
